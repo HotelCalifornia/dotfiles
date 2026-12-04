@@ -287,14 +287,13 @@ def setup_desktop_entry(name, config, target_file, target_symlink):
         return
 
     apps_dir = os.path.expanduser("~/.local/share/applications")
-    icons_dir = os.path.expanduser("~/.local/share/icons/hicolor/128x128/apps")
+    icons_dir = USER_ICONS_DIR
     os.makedirs(apps_dir, exist_ok=True)
     os.makedirs(icons_dir, exist_ok=True)
 
     cmd_name = config.get("command", name)
     icon_name = config.get("icon_name", cmd_name)
 
-    extracted_icon_path = None
     app_dir = os.path.dirname(target_file)
 
     # Attempt to extract icon from the AppImage
@@ -335,7 +334,7 @@ def setup_desktop_entry(name, config, target_file, target_symlink):
                 )
                 dst_icon = os.path.join(icons_dir, f"{icon_name}.png")
                 shutil.copy2(src_icon, dst_icon)
-                extracted_icon_path = dst_icon
+                refresh_user_icon_cache()
     except Exception as e:
         print(f"[appimage:{name}] Notice: icon extraction skipped ({e})", file=sys.stderr)
     finally:
@@ -343,7 +342,9 @@ def setup_desktop_entry(name, config, target_file, target_symlink):
 
     desktop_file = desktop_file_path(cmd_name, config)
     fields = desktop_entry_fields(name, config, target_symlink)
-    fields["Icon"] = extracted_icon_path or icon_name
+    # A theme icon name, not a path: the COSMIC workspaces overview shows no icon
+    # for entries whose Icon= is an absolute path (the panel and switcher cope).
+    fields["Icon"] = icon_name
 
     order = ["Type", "Name", "Comment", "Exec", "Icon", "Terminal", "Categories", "StartupWMClass", "MimeType"]
     content = "[Desktop Entry]\n" + "".join(f"{k}={fields[k]}\n" for k in order if k in fields)
@@ -407,8 +408,23 @@ def desktop_entry_fields(name, config, target_symlink):
     return fields
 
 
+USER_ICONS_DIR = os.path.expanduser("~/.local/share/icons/hicolor/128x128/apps")
+
+
+def refresh_user_icon_cache():
+    """Rebuild ~/.local/share/icons/hicolor/icon-theme.cache if one exists (JetBrains
+    Toolbox creates it); a stale cache hides icons added after it was built."""
+    theme_dir = os.path.dirname(os.path.dirname(USER_ICONS_DIR))
+    if os.path.exists(os.path.join(theme_dir, "icon-theme.cache")) and shutil.which("gtk-update-icon-cache"):
+        subprocess.run(
+            ["gtk-update-icon-cache", "--force", "--ignore-theme-index", "--quiet", theme_dir],
+            capture_output=True,
+        )
+
+
 def desktop_entry_stale(desktop_file, expected_fields):
-    """True if the entry is missing, its Icon file is gone, or any key differs from the manifest."""
+    """True if the entry is missing, its Icon is a path or its icon file is gone, or any
+    key differs from the manifest."""
     if not os.path.exists(desktop_file):
         return True
     try:
@@ -418,7 +434,8 @@ def desktop_entry_stale(desktop_file, expected_fields):
             )
     except Exception:
         return True
-    if not os.path.isfile(current.get("Icon", "")):
+    icon = current.get("Icon", "")
+    if not icon or "/" in icon or not os.path.isfile(os.path.join(USER_ICONS_DIR, f"{icon}.png")):
         return True
     expected_keys = set(expected_fields) | {"Icon"}
     if set(current) - expected_keys:
