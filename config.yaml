@@ -48,6 +48,9 @@ dotfiles:
   f_0-bash.sh:
     src: config/rc/pre/0-bash.sh
     dst: ~/.config/rc/pre/0-bash.sh
+  f_0-nix.sh:
+    src: config/rc/pre/0-nix.sh
+    dst: ~/.config/rc/pre/0-nix.sh
   f_1-mac.sh:
     src: config/rc/pre/1-mac.sh
     dst: ~/.config/rc/pre/1-mac.sh
@@ -69,6 +72,10 @@ dotfiles:
   f_ensure_toolchains:
     src: scripts/ensure-toolchains.sh
     dst: ~/.local/bin/ensure-toolchains.sh
+    chmod: '755'
+  f_ensure_lix:
+    src: scripts/ensure-lix.sh
+    dst: ~/.local/bin/ensure-lix.sh
     chmod: '755'
   f_tools.toml:
     src: config/tools.toml
@@ -122,6 +129,7 @@ dotfiles:
 actions:
   persist_dotfiles_dir: bash "{{@@ _dotdrop_dotpath @@}}/scripts/persist-dotfiles-dir.sh" "{{@@ _dotdrop_cfgpath @@}}"
   ensure_toolchains: ~/.local/bin/ensure-toolchains.sh
+  ensure_lix: ~/.local/bin/ensure-lix.sh
   install_shell_tools: ~/.local/bin/install-tools.py --group shell
   install_neovim_tools: ~/.local/bin/install-tools.py --group neovim
   ensure_node: '[ -f /etc/NIXOS ] || (~/.cargo/bin/fnm install --lts && ~/.cargo/bin/fnm default lts-latest)'
@@ -193,6 +201,13 @@ profiles:
       - ensure_toolchains
       - install_user_tools
 
+  nix:
+    dotfiles:
+      - f_0-nix.sh
+      - f_ensure_lix
+    actions:
+      - ensure_lix
+
   ai:
     dotfiles:
       - d_agents_rules
@@ -260,7 +275,7 @@ profiles:
       - f_vcpkg.sh
 
   hotel-laptop-2.local:
-    include: [wezterm, neovim, user, gemini, git]
+    include: [wezterm, neovim, user, gemini, git, nix]
     dotfiles:
       - f_most.sh
       - f_1-mac.sh
@@ -273,3 +288,8 @@ profiles:
 
   effrafrax:
     include: [bash, neovim, user, ai, git]
+
+  slartibartfast:
+    include: [bash, neovim, user, git, nix]
+    dotfiles:
+      - f_most.sh

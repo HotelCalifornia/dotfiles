@@ -1,6 +1,6 @@
 # Declarative manifest for CLI tools managed via uv, cargo, and github-release.
 # Consumed by install-tools.py during dotdrop execution.
-# Tools can be scoped to specific profiles using the `group` (or `groups`) attribute.
+# Tools can be scoped to specific profiles using the `groups` attribute (string or list).
 
 # --- Shell / Prompt Dependencies ---
 [tools.powerline-status]
@@ -11,7 +11,7 @@ nix = "powerline"
 # --- Terminal Emulator Dependencies ---
 [tools.wezterm]
 manager = "github-release"
-group = "wezterm"
+groups = "wezterm"
 command = "wezterm"
 nix_channel = "24.05"
 repo = "wezterm/wezterm"
@@ -19,18 +19,13 @@ asset = "WezTerm-.*\\.AppImage$"
 brew_cask = "wezterm"
 app_bundle = "/Applications/WezTerm.app"
 skip_wsl = true
-desktop_entry = true
-desktop_name = "WezTerm"
-desktop_comment = "Wez's Terminal Emulator"
-desktop_categories = "System;TerminalEmulator;Utility;"
-icon_name = "wezterm"
-# Window app_id; names the desktop entry so the taskbar can match the window
-app_id = "org.wezfurlong.wezterm"
+# app_id names the desktop entry so the taskbar can match the window
+desktop = { name = "WezTerm", comment = "Wez's Terminal Emulator", categories = "System;TerminalEmulator;Utility;", icon = "wezterm", app_id = "org.wezfurlong.wezterm" }
 
 # --- Terminal Theming & Tools (works with WezTerm and Windows Terminal in WSL) ---
 [tools.pokemon-terminal]
 manager = "uv"
-group = "terminal"
+groups = "terminal"
 command = "pokemon"
 fork = "git+https://github.com/HotelCalifornia/Pokemon-Terminal.git"
 local_paths = [
@@ -42,17 +37,12 @@ local_paths = [
 # --- Editor Dependencies ---
 [tools.neovim]
 manager = "github-release"
-group = "neovim"
+groups = "neovim"
 command = "nvim"
 repo = "neovim/neovim"
 asset = "nvim-linux-{arch}.appimage$"
 brew = "neovim"
-desktop_entry = true
-desktop_name = "Neovim"
-desktop_comment = "Vim-fork focused on extensibility and usability"
-desktop_terminal = true
-desktop_categories = "Utility;TextEditor;Development;"
-icon_name = "nvim"
+desktop = { name = "Neovim", comment = "Vim-fork focused on extensibility and usability", terminal = true, categories = "Utility;TextEditor;Development;", icon = "nvim" }
 
 # Node.js version manager; coc.nvim needs node. The neovim profile's ensure_node
 # action installs the latest LTS and makes it the default.
@@ -64,26 +54,31 @@ nix = false
 # --- General CLI Utilities (Cargo, UV, GitHub Release) ---
 [tools.du-dust]
 manager = "cargo"
-group = "user"
+groups = "user"
 command = "dust"
 nix = "dust"
 
 [tools.eza]
 manager = "cargo"
-group = "user"
+groups = "user"
 
 [tools.bat]
 manager = "cargo"
-group = "user"
+groups = "user"
 
 [tools.ripgrep]
 manager = "cargo"
-group = "user"
+groups = "user"
 command = "rg"
+
+[tools.bottom]
+manager = "cargo"
+groups = "user"
+command = "btm"
 
 [tools.glow]
 manager = "github-release"
-group = "user"
+groups = "user"
 command = "glow"
 repo = "charmbracelet/glow"
 asset = "glow_.*_Linux_{arch}\\.tar\\.gz$"
@@ -97,7 +92,7 @@ nix = false
 # --- Desktop Applications ---
 [tools.obsidian]
 manager = "github-release"
-group = "apps"
+groups = "apps"
 command = "obsidian"
 repo = "obsidianmd/obsidian-releases"
 # x86_64 AppImage has no arch suffix; arm64 is "-arm64"
@@ -109,22 +104,14 @@ exec_args = ["--no-sandbox"]
 brew_cask = "obsidian"
 app_bundle = "/Applications/Obsidian.app"
 skip_wsl = true
-desktop_entry = true
-desktop_name = "Obsidian"
-desktop_comment = "Knowledge base and note-taking on local Markdown files"
-desktop_categories = "Office;TextEditor;"
-icon_name = "obsidian"
-# Window app_id; names the desktop entry so the taskbar can match the window
-app_id = "md.obsidian.Obsidian"
-# Same types as the AppImage's own entry; obsidian:// becomes the default handler,
-# file types are only offered under "Open with"
-desktop_mime_types = ["application/pdf", "text/markdown", "application/x-obsidian-canvas", "application/x-obsidian-base", "x-scheme-handler/obsidian"]
+# app_id names the desktop entry so the taskbar can match the window;
+# obsidian:// becomes the default handler, file types are only offered under "Open with"
+desktop = { name = "Obsidian", comment = "Knowledge base and note-taking on local Markdown files", categories = "Office;TextEditor;", icon = "obsidian", app_id = "md.obsidian.Obsidian", mime_types = ["application/pdf", "text/markdown", "application/x-obsidian-canvas", "application/x-obsidian-base", "x-scheme-handler/obsidian"] }
 
 [tools.jetbrains-toolbox]
 manager = "github-release"
-source = "jetbrains"
-product_code = "TBA"
-group = "apps"
+source = "jetbrains:TBA"
+groups = "apps"
 command = "jetbrains-toolbox"
 # Tarball is a full app tree (bundled JRE + libs), not a single binary
 extract = "full"
@@ -143,7 +130,7 @@ skip_wsl = true
 # must be on PATH. Don't run `git lfs install`: it would rewrite the managed gitconfig.
 [tools.git-lfs]
 manager = "github-release"
-group = "git"
+groups = "git"
 command = "git-lfs"
 repo = "git-lfs/git-lfs"
 asset = "^git-lfs-linux-{arch}-v[0-9.]+\\.tar\\.gz$"
@@ -161,7 +148,7 @@ group = "git"
 # --- Cloud Storage ---
 [tools.rclone]
 manager = "github-release"
-group = "rclone"
+groups = "rclone"
 command = "rclone"
 repo = "rclone/rclone"
 asset = "rclone-v[0-9.]+-linux-{arch}\\.zip$"
