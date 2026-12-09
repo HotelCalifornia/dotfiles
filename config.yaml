@@ -288,7 +288,7 @@ profiles:
       - f_vcpkg.sh
 
   rise-33:
-    include: [wezterm, neovim, user, wayland, claude, git, rclone, apps]
+    include: [wezterm, neovim, user, wayland, ai, claude, git, rclone, apps]
 
   effrafrax:
     include: [bash, neovim, user, ai, git]
