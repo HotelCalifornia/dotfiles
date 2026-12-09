@@ -7,6 +7,8 @@ alias ls="eza --icons"
 
 alias ll="ls -laGF always"
 
-bind "TAB: menu-complete"
-bind "set show-all-if-ambiguous on"
-bind "set menu-complete-display-prefix on"
+if [[ $- == *i* ]]; then
+    bind "TAB: menu-complete"
+    bind "set show-all-if-ambiguous on"
+    bind "set menu-complete-display-prefix on"
+fi
