@@ -76,6 +76,15 @@ manager = "cargo"
 groups = "user"
 command = "btm"
 
+[tools.fastfetch]
+manager = "github-release"
+groups = "user"
+command = "fastfetch"
+repo = "fastfetch-cli/fastfetch"
+asset = "fastfetch-linux-{arch}\\.tar\\.gz$"
+arch_map = { x86_64 = "amd64", aarch64 = "aarch64" }
+brew = "fastfetch"
+
 [tools.glow]
 manager = "github-release"
 groups = "user"
