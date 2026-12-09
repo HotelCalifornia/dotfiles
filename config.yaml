@@ -125,6 +125,9 @@ dotfiles:
   f_rclone_shared.service:
     src: config/systemd/user/rclone-shared.service
     dst: ~/.config/systemd/user/rclone-shared.service
+  f_opencode.json:
+    src: config/opencode/opencode.json
+    dst: ~/.config/opencode/opencode.json
 
 actions:
   persist_dotfiles_dir: bash "{{@@ _dotdrop_dotpath @@}}/scripts/persist-dotfiles-dir.sh" "{{@@ _dotdrop_cfgpath @@}}"
@@ -217,6 +220,7 @@ profiles:
       - d_skill_provision_host
       - d_skill_author_agent_skill
       - f_link_agent_skills
+      - f_opencode.json
     actions:
       - link_agents_skills
 

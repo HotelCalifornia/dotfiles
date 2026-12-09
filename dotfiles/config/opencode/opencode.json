@@ -1,0 +1,40 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "lsp": true,
+  "providers": {
+    "google": {
+      "models": {
+        "gemini-4-hydrogen": {
+          "limit": {
+            "input": 350000
+          }
+        },
+        "gemini-4-neon": {
+          "limit": {
+            "input": 350000
+          }
+        }
+      }
+    }
+  },
+  "plugins": [
+    "/Users/hotel/Developer/agent-mascot/packages/opencode-plugin"
+  ],
+  "mcp": {
+    "servers": {
+      "obsidian": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "obsidian-mcp-server"
+        ],
+        "environment": {
+          "OBSIDIAN_API_KEY": "{file:~/.secrets/obsidian-api-key}",
+          "OBSIDIAN_BASE_URL": "https://127.0.0.1:27124",
+          "OBSIDIAN_VERIFY_SSL": "false"
+        }
+      }
+    }
+  }
+}
