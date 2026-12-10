@@ -143,6 +143,7 @@ actions:
   install_rclone: ~/.local/bin/install-tools.py --group rclone
   install_apps: ~/.local/bin/install-tools.py --group apps
   install_git_tools: ~/.local/bin/install-tools.py --group git
+  install_kicad: ~/.local/bin/install-tools.py --group kicad
   setup_rclone_mount: mkdir -p ~/GoogleDrive ~/SharedDrives ~/.cache/rclone && systemctl --user daemon-reload
   link_agents_skills: ~/.local/bin/link-agent-skills.sh opencode
   link_gemini_skills: ~/.local/bin/link-agent-skills.sh gemini
@@ -264,6 +265,13 @@ profiles:
     actions:
       - install_apps
 
+  kicad:
+    dotfiles:
+      - f_tools.toml
+      - f_install_tools
+    actions:
+      - install_kicad
+
   bose:
     include: [bash, neovim]
     dotfiles:
@@ -288,7 +296,7 @@ profiles:
       - f_vcpkg.sh
 
   rise-33:
-    include: [wezterm, neovim, user, wayland, ai, claude, git, rclone, apps]
+    include: [wezterm, neovim, user, wayland, ai, claude, git, rclone, apps, kicad]
 
   effrafrax:
     include: [bash, neovim, user, ai, git]

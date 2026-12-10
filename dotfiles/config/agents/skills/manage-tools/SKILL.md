@@ -24,6 +24,7 @@ call the installer per group:
 | `install_rclone` | `rclone` |
 | `install_git_tools` | `git` (git-lfs) |
 | `install_apps` | `apps` (desktop apps: Obsidian, JetBrains Toolbox) |
+| `install_kicad` | `kicad` (KiCad AppImage) |
 
 **A tool that has no group matching an action is never installed.**
 
@@ -66,7 +67,7 @@ Fields by manager:
 | `uv` | PyPI name = table key; `command` if different; `fork` (git URL) and `local_paths` for editable checkouts |
 | `cargo` | `command` for the binary; optional `version` (pinned); skips when the binary already exists |
 | `github-release` | `repo`, `asset` regex with `{arch}`, `arch_map`, `brew`, `brew_cask`, `app_bundle`, `skip_wsl`, `desktop_*`, `command` |
-| `github-release` (download) | `source = "jetbrains:<CODE>"` (JetBrains releases API instead of GitHub, e.g. `jetbrains:TBA`); `extract = "full"` + `binary_path` (app shipped as a directory tree) or `extract = "<file-or-path>"` (single file to pull from an archive, defaults to `command`) |
+| `github-release` (download) | `source = "jetbrains:<CODE>"` (JetBrains releases API instead of GitHub, e.g. `jetbrains:TBA`); `source = "url:<template>"` + `version` (direct download pinned to `version`, for mirrors with no release API; `{version}`/`{arch}` are filled in, also in `extract`; a single-file extract deletes the archive and older `*.AppImage` copies); `extract = "full"` + `binary_path` (app shipped as a directory tree) or `extract = "<file-or-path>"` (single file to pull from an archive, defaults to `command`) |
 | `github-release` (launch/desktop) | `exec_args` (wrapper adds flags); `desktop = { name, comment, categories, terminal, icon, app_id, mime_types }` — presence of the inline table enables the desktop entry |
 | `github-release` (lifecycle) | `installed_paths` (globs; tool self-updates, installer skips it once any match exists and never deletes its older copies), `post_install_note` |
 
@@ -90,6 +91,8 @@ suffix). `skip_wsl = true` prevents installing GUI apps inside WSL.
   file types are only offered under "Open with", never claimed as default.
 - Entries are regenerated on any run where they differ from the manifest or
   their icon file is missing, so manifest edits reach installed machines.
+- Name the table key so `~/.local/share/<key>/` doesn't collide with the app's own
+  data directory (KiCad uses `~/.local/share/kicad/`, hence `kicad-appimage`).
 - Apps that self-update (JetBrains Toolbox) are bootstrap-only: set
   `installed_paths` to the unpacked binary's glob. Toolbox runs from wherever it
   was unpacked and writes its own desktop entry and autostart on first launch,

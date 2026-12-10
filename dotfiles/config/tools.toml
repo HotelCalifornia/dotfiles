@@ -140,6 +140,23 @@ brew_cask = "jetbrains-toolbox"
 app_bundle = "/Applications/JetBrains Toolbox.app"
 skip_wsl = true
 
+[tools.kicad-appimage]
+# Not "kicad": KiCad keeps its own user data in ~/.local/share/kicad/<ver>/
+manager = "github-release"
+groups = "kicad"
+command = "kicad"
+# No release API: the mirror directory mixes RCs and rebuilds (-1, -2), so the
+# stable version is pinned. Bump 'version' and run with --update to upgrade.
+source = "url:https://mirrors.mit.edu/kicad/appimage/stable/kicad-{version}-{arch}.AppImage.tar"
+version = "10.0.8"
+# The tarball wraps a single AppImage
+extract = "kicad-{version}-{arch}.AppImage"
+brew_cask = "kicad"
+app_bundle = "/Applications/KiCad/KiCad.app"
+skip_wsl = true
+# app_id from StartupWMClass in the AppImage's org.kicad.kicad.desktop
+desktop = { name = "KiCad", comment = "Suite of tools for schematic design and circuit board layout", categories = "Science;Electronics;", icon = "kicad", app_id = "kicad" }
+
 # --- Git ---
 # ~/.gitconfig (git profile) declares the lfs filter with required = true, so git-lfs
 # must be on PATH. Don't run `git lfs install`: it would rewrite the managed gitconfig.

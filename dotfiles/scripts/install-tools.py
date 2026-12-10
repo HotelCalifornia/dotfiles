@@ -332,7 +332,15 @@ def setup_desktop_entry(name, config, target_file, target_symlink):
     except Exception as e:
         print(f"[appimage:{name}] Notice: icon extraction skipped ({e})", file=sys.stderr)
     finally:
-        shutil.rmtree(squash_dir, ignore_errors=True)
+        # Some AppImages (e.g. KiCad) extract into ./AppDir with squashfs-root as a
+        # symlink to it; rmtree refuses symlinks, so remove the link and its target.
+        if os.path.islink(squash_dir):
+            real_dir = os.path.realpath(squash_dir)
+            os.remove(squash_dir)
+            if os.path.dirname(real_dir) == os.path.realpath(app_dir):
+                shutil.rmtree(real_dir, ignore_errors=True)
+        else:
+            shutil.rmtree(squash_dir, ignore_errors=True)
 
     desktop_file = desktop_file_path(cmd_name, desktop)
     fields = desktop_entry_fields(name, desktop, target_symlink)
@@ -467,6 +475,27 @@ def resolve_github_release(name, config, headers, tag_label):
             return latest_tag, asset.get("browser_download_url"), asset_name
 
     raise LookupError(f"no release asset matched pattern '{resolved_pattern}' in release {latest_tag}")
+
+
+def expand_placeholders(template, config, version):
+    """Fill {version} and {arch} (after the tool's arch_map) in a manifest string."""
+    arch = config.get("arch_map", {}).get(get_system_arch(), get_system_arch())
+    return template.replace("{version}", version).replace("{arch}", arch)
+
+
+def resolve_url_release(name, config, headers, tag_label):
+    """Return (version, download_url, filename) for a direct download pinned by 'version'.
+
+    For projects without a release API (e.g. a mirror directory): the URL comes from
+    source = "url:<template>", with {version} and {arch} filled in."""
+    _, _, template = config.get("source", "").partition(":")
+    version = str(config.get("version", ""))
+    if not template:
+        raise ValueError("no URL specified in 'source' (expected 'url:<template>')")
+    if "{version}" in template and not version:
+        raise ValueError("'source' URL uses {version} but no 'version' is set")
+    url = expand_placeholders(template, config, version)
+    return version or os.path.basename(urlparse(url).path), url, os.path.basename(urlparse(url).path)
 
 
 def resolve_jetbrains_release(name, config, headers, tag_label):
@@ -629,7 +658,11 @@ def install_release_tool(name, config, force=False, update=False):
         headers = {"User-Agent": "dotfiles-tool-installer"}
         source = config.get("source", "github")
         source_kind = source.split(":", 1)[0]
-        resolvers = {"github": resolve_github_release, "jetbrains": resolve_jetbrains_release}
+        resolvers = {
+            "github": resolve_github_release,
+            "jetbrains": resolve_jetbrains_release,
+            "url": resolve_url_release,
+        }
         resolver = resolvers.get(source_kind)
         if not resolver:
             print(f"[{tag_label}:{name}] Error: unknown release source '{source}'.", file=sys.stderr)
@@ -696,7 +729,7 @@ def install_release_tool(name, config, force=False, update=False):
                     if d != latest_tag and os.path.isdir(os.path.join(app_dir, d))
                 ]
         elif is_tarball:
-            target_member = extract_spec or cmd_name
+            target_member = expand_placeholders(extract_spec or cmd_name, config, latest_tag)
             extracted_bin = os.path.join(app_dir, os.path.basename(target_member))
             try:
                 with tarfile.open(target_file, "r:*") as tar:
@@ -715,7 +748,7 @@ def install_release_tool(name, config, force=False, update=False):
                 print(f"[{tag_label}:{name}] Error extracting tar archive: {e}", file=sys.stderr)
                 return False
         elif target_file.endswith(".zip"):
-            target_member = extract_spec or cmd_name
+            target_member = expand_placeholders(extract_spec or cmd_name, config, latest_tag)
             extracted_bin = os.path.join(app_dir, os.path.basename(target_member))
             try:
                 with zipfile.ZipFile(target_file, "r") as z:
@@ -736,6 +769,18 @@ def install_release_tool(name, config, force=False, update=False):
 
         os.chmod(executable_file, 0o755)
 
+        if extract_spec != "full" and executable_file != target_file:
+            # A single file was pulled out of the archive; the archive itself
+            # (480 MB for KiCad) is no longer needed.
+            os.remove(target_file)
+            # Versioned AppImage names (kicad-<version>-x86_64.AppImage) would
+            # otherwise pile up across upgrades.
+            if executable_file.lower().endswith(".appimage"):
+                for f in os.listdir(app_dir):
+                    path = os.path.join(app_dir, f)
+                    if f.lower().endswith(".appimage") and path != executable_file:
+                        os.remove(path)
+
         # Update launcher (symlink, or wrapper script if exec_args is set) atomically
         link_launcher(executable_file, target_symlink, config.get("exec_args"))
 
@@ -751,7 +796,7 @@ def install_release_tool(name, config, force=False, update=False):
 
         # Set up desktop entry if requested
         if isinstance(config.get("desktop"), dict):
-            setup_desktop_entry(name, config, target_file, target_symlink)
+            setup_desktop_entry(name, config, executable_file, target_symlink)
 
         return True
     else:
