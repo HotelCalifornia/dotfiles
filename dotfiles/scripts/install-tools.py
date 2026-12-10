@@ -540,6 +540,44 @@ def extract_full_archive(archive_path, dest_dir):
         tar.extractall(dest_dir, filter=strip_first_component)
 
 
+def link_extra_commands(name, executable_file, bin_dir, config):
+    """Write ~/.local/bin wrappers for extra_commands = { cmd = [leading args] }, e.g. tools
+    bundled in an AppImage that dispatches on its first argument (kicad-cli). Rewrites a
+    wrapper only when its content differs, so this is cheap on every run."""
+    extra = config.get("extra_commands") or {}
+    for extra_cmd, lead_args in extra.items():
+        if isinstance(lead_args, str):
+            lead_args = lead_args.split()
+        quoted = " ".join(shlex.quote(a) for a in [executable_file, *lead_args])
+        content = f'#!/bin/sh\nexec {quoted} "$@"\n'
+        path = os.path.join(bin_dir, extra_cmd)
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                if f.read() == content:
+                    continue
+        except (OSError, UnicodeDecodeError):
+            pass
+        temp_path = path + ".tmp"
+        with open(temp_path, "w", encoding="utf-8") as f:
+            f.write(content)
+        os.chmod(temp_path, 0o755)
+        os.replace(temp_path, path)
+        print(f"[release:{name}] Linked {path}")
+
+
+def installed_executable(target_symlink, app_dir):
+    """The file ~/.local/bin/<cmd> launches: the symlink target, or for a wrapper
+    script (exec_args) the AppImage in the app dir."""
+    real_bin = os.path.realpath(target_symlink)
+    if not os.path.islink(target_symlink):
+        appimages = [
+            os.path.join(app_dir, f) for f in os.listdir(app_dir)
+            if f.lower().endswith(".appimage")
+        ] if os.path.isdir(app_dir) else []
+        real_bin = appimages[0] if appimages else real_bin
+    return real_bin
+
+
 def link_launcher(executable_file, target_symlink, exec_args):
     """Point ~/.local/bin/<cmd> at the executable, via a wrapper script when extra args are needed."""
     temp_path = target_symlink + ".tmp"
@@ -639,20 +677,15 @@ def install_release_tool(name, config, force=False, update=False):
             ver_str = f" ({current_version})" if current_version else ""
             loc = target_symlink if os.path.exists(target_symlink) else existing_bin
             print(f"[{tag_label}:{name}] '{cmd_name}'{ver_str} is already installed ({loc}). Skipping.")
-            # Ensure desktop entry exists if requested
-            desktop = config.get("desktop")
-            if isinstance(desktop, dict) and os.path.exists(target_symlink):
-                desktop_file = desktop_file_path(cmd_name, desktop)
-                if desktop_entry_stale(desktop_file, desktop_entry_fields(name, desktop, target_symlink)):
-                    real_bin = os.path.realpath(target_symlink)
-                    if not os.path.islink(target_symlink):
-                        # Wrapper script (exec_args): find the AppImage it launches
-                        appimages = [
-                            os.path.join(app_dir, f) for f in os.listdir(app_dir)
-                            if f.lower().endswith(".appimage")
-                        ] if os.path.isdir(app_dir) else []
-                        real_bin = appimages[0] if appimages else real_bin
-                    setup_desktop_entry(name, config, real_bin, target_symlink)
+            if os.path.exists(target_symlink):
+                real_bin = installed_executable(target_symlink, app_dir)
+                link_extra_commands(name, real_bin, bin_dir, config)
+                # Ensure desktop entry exists if requested
+                desktop = config.get("desktop")
+                if isinstance(desktop, dict):
+                    desktop_file = desktop_file_path(cmd_name, desktop)
+                    if desktop_entry_stale(desktop_file, desktop_entry_fields(name, desktop, target_symlink)):
+                        setup_desktop_entry(name, config, real_bin, target_symlink)
             return True
 
         headers = {"User-Agent": "dotfiles-tool-installer"}
@@ -783,6 +816,7 @@ def install_release_tool(name, config, force=False, update=False):
 
         # Update launcher (symlink, or wrapper script if exec_args is set) atomically
         link_launcher(executable_file, target_symlink, config.get("exec_args"))
+        link_extra_commands(name, executable_file, bin_dir, config)
 
         with open(version_file, "w", encoding="utf-8") as f:
             f.write(latest_tag + "\n")

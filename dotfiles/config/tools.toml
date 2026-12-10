@@ -151,6 +151,8 @@ source = "url:https://mirrors.mit.edu/kicad/appimage/stable/kicad-{version}-{arc
 version = "10.0.8"
 # The tarball wraps a single AppImage
 extract = "kicad-{version}-{arch}.AppImage"
+# The AppImage's AppRun runs a bundled tool when the first argument names one
+extra_commands = { kicad-cli = ["kicad-cli"] }
 brew_cask = "kicad"
 app_bundle = "/Applications/KiCad/KiCad.app"
 skip_wsl = true

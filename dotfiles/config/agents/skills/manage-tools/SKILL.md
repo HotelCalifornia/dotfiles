@@ -68,7 +68,7 @@ Fields by manager:
 | `cargo` | `command` for the binary; optional `version` (pinned); skips when the binary already exists |
 | `github-release` | `repo`, `asset` regex with `{arch}`, `arch_map`, `brew`, `brew_cask`, `app_bundle`, `skip_wsl`, `desktop_*`, `command` |
 | `github-release` (download) | `source = "jetbrains:<CODE>"` (JetBrains releases API instead of GitHub, e.g. `jetbrains:TBA`); `source = "url:<template>"` + `version` (direct download pinned to `version`, for mirrors with no release API; `{version}`/`{arch}` are filled in, also in `extract`; a single-file extract deletes the archive and older `*.AppImage` copies); `extract = "full"` + `binary_path` (app shipped as a directory tree) or `extract = "<file-or-path>"` (single file to pull from an archive, defaults to `command`) |
-| `github-release` (launch/desktop) | `exec_args` (wrapper adds flags); `desktop = { name, comment, categories, terminal, icon, app_id, mime_types }` — presence of the inline table enables the desktop entry |
+| `github-release` (launch/desktop) | `exec_args` (wrapper adds flags); `extra_commands = { cmd = [args] }` (more `~/.local/bin` wrappers that run the executable with leading args, e.g. `kicad-cli` from the KiCad AppImage; created on every run, so existing installs get them); `desktop = { name, comment, categories, terminal, icon, app_id, mime_types }` — presence of the inline table enables the desktop entry |
 | `github-release` (lifecycle) | `installed_paths` (globs; tool self-updates, installer skips it once any match exists and never deletes its older copies), `post_install_note` |
 
 `arch_map` exists because projects disagree on names (`rclone` uses `amd64`, not
