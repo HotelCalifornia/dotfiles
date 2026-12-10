@@ -38,10 +38,9 @@ def parse_toml(path):
         with open(path, "rb") as f:
             return tomllib.load(f)
 
-    # Fallback basic TOML parser for two-level tables: [manager.tool_name]
+    # Fallback basic TOML parser for dotted table headers
     data = {"uv": {}, "cargo": {}, "appimage": {}, "github-release": {}, "tools": {}}
-    current_section = None
-    current_tool = None
+    current_table = None
 
     with open(path, "r", encoding="utf-8") as f:
         for line in f:
@@ -50,28 +49,22 @@ def parse_toml(path):
                 continue
             if line.startswith("[") and line.endswith("]"):
                 header = line[1:-1].strip()
-                parts = header.split(".", 1)
-                if len(parts) == 2:
-                    current_section, current_tool = parts[0].strip(), parts[1].strip()
-                    if current_section not in data:
-                        data[current_section] = {}
-                    data[current_section][current_tool] = {}
-                else:
-                    current_section = parts[0].strip()
-                    current_tool = None
-                    if current_section not in data:
-                        data[current_section] = {}
-            elif current_section and current_tool and "=" in line:
+                parts = [p.strip() for p in header.split(".") if p.strip()]
+                target = data
+                for p in parts:
+                    target = target.setdefault(p, {})
+                current_table = target
+            elif current_table is not None and "=" in line:
                 k, v = line.split("=", 1)
                 k = k.strip()
                 v = v.strip().strip('"\'')
                 if v.startswith("[") and v.endswith("]"):
                     items = [x.strip().strip('"\'') for x in v[1:-1].split(",") if x.strip()]
-                    data[current_section][current_tool][k] = items
+                    current_table[k] = items
                 elif v.lower() in ("true", "false"):
-                    data[current_section][current_tool][k] = v.lower() == "true"
+                    current_table[k] = v.lower() == "true"
                 else:
-                    data[current_section][current_tool][k] = v
+                    current_table[k] = v
     return data
 
 
@@ -291,8 +284,9 @@ def setup_desktop_entry(name, config, target_file, target_symlink):
     os.makedirs(apps_dir, exist_ok=True)
     os.makedirs(icons_dir, exist_ok=True)
 
+    desktop = config.get("desktop") or {}
     cmd_name = config.get("command", name)
-    icon_name = config.get("icon_name", cmd_name)
+    icon_name = desktop.get("icon", cmd_name)
 
     app_dir = os.path.dirname(target_file)
 
@@ -340,8 +334,8 @@ def setup_desktop_entry(name, config, target_file, target_symlink):
     finally:
         shutil.rmtree(squash_dir, ignore_errors=True)
 
-    desktop_file = desktop_file_path(cmd_name, config)
-    fields = desktop_entry_fields(name, config, target_symlink)
+    desktop_file = desktop_file_path(cmd_name, desktop)
+    fields = desktop_entry_fields(name, desktop, target_symlink)
     # A theme icon name, not a path: the COSMIC workspaces overview shows no icon
     # for entries whose Icon= is an absolute path (the panel and switcher cope).
     fields["Icon"] = icon_name
@@ -367,7 +361,7 @@ def setup_desktop_entry(name, config, target_file, target_symlink):
 
     # Make this app the default handler for its URL schemes (e.g. obsidian://).
     # File types are only advertised ("Open with"), never claimed as default.
-    schemes = [m for m in mime_type_list(config) if m.startswith("x-scheme-handler/")]
+    schemes = [m for m in mime_type_list(desktop) if m.startswith("x-scheme-handler/")]
     if schemes and shutil.which("xdg-mime"):
         desktop_id = os.path.basename(desktop_file)
         for scheme in schemes:
@@ -376,33 +370,32 @@ def setup_desktop_entry(name, config, target_file, target_symlink):
                 print(f"[appimage:{name}] Set default handler for {scheme}: {desktop_id}")
 
 
-def mime_type_list(config):
-    mime_types = config.get("desktop_mime_types", [])
+def mime_type_list(desktop):
+    mime_types = desktop.get("mime_types", [])
     if isinstance(mime_types, str):
         mime_types = [m for m in mime_types.split(";") if m]
     return list(mime_types)
 
 
-def desktop_entry_fields(name, config, target_symlink):
+def desktop_entry_fields(name, desktop, target_symlink):
     """Every desktop entry key we write except Icon (which depends on extraction)."""
-    cmd_name = config.get("command", name)
-    desktop_name = config.get("desktop_name", name.capitalize())
-    mime_types = mime_type_list(config)
+    desktop_name = desktop.get("name", name.capitalize())
+    mime_types = mime_type_list(desktop)
     # %U accepts both file paths and URLs, needed for scheme handlers like obsidian://
     exec_field = "%U" if any(m.startswith("x-scheme-handler/") for m in mime_types) else "%F"
 
     fields = {
         "Type": "Application",
         "Name": desktop_name,
-        "Comment": config.get("desktop_comment", f"{desktop_name} Application"),
+        "Comment": desktop.get("comment", f"{desktop_name} Application"),
         "Exec": f"{target_symlink} {exec_field}",
-        "Terminal": "true" if config.get("desktop_terminal", False) else "false",
-        "Categories": config.get("desktop_categories", "Utility;"),
+        "Terminal": "true" if desktop.get("terminal", False) else "false",
+        "Categories": desktop.get("categories", "Utility;"),
     }
-    if config.get("app_id"):
+    if desktop.get("app_id"):
         # Lets the compositor match the running window (Wayland app_id / X11 WM_CLASS)
         # to this entry, for taskbar icons and pinning.
-        fields["StartupWMClass"] = config["app_id"]
+        fields["StartupWMClass"] = desktop["app_id"]
     if mime_types:
         fields["MimeType"] = ";".join(mime_types) + ";"
     return fields
@@ -478,9 +471,9 @@ def resolve_github_release(name, config, headers, tag_label):
 
 def resolve_jetbrains_release(name, config, headers, tag_label):
     """Return (version, download_url, filename) from the JetBrains product releases API, or raise."""
-    code = config.get("product_code")
+    _, _, code = config.get("source", "").partition(":")
     if not code:
-        raise ValueError("no JetBrains 'product_code' specified in manifest")
+        raise ValueError("no JetBrains product code specified in 'source' (expected 'jetbrains:<CODE>')")
 
     api_url = f"https://data.services.jetbrains.com/products/releases?code={code}&latest=true&type=release"
     req = urllib.request.Request(api_url, headers=headers)
@@ -536,16 +529,24 @@ def link_launcher(executable_file, target_symlink, exec_args):
     os.replace(temp_path, target_symlink)
 
 
-def desktop_file_path(cmd_name, config):
+def desktop_file_path(cmd_name, desktop):
     """Desktop entries are named after the window's app_id when known, so compositors can match them."""
-    file_id = config.get("app_id") or cmd_name
+    file_id = desktop.get("app_id") or cmd_name
     return os.path.join(os.path.expanduser("~/.local/share/applications"), f"{file_id}.desktop")
+
+
+def archive_member_matches(member_name, target):
+    clean_target = target.lstrip("./")
+    if "/" in clean_target:
+        clean_name = member_name.lstrip("./")
+        return clean_name == clean_target or clean_name.endswith("/" + clean_target)
+    return os.path.basename(member_name) == clean_target
 
 
 def install_release_tool(name, config, force=False, update=False):
     system = platform.system()
     cmd_name = config.get("command", name)
-    bin_name = config.get("binary", cmd_name)
+    extract_spec = config.get("extract")
     tag_label = "release"
 
     # Check WSL guard
@@ -610,9 +611,10 @@ def install_release_tool(name, config, force=False, update=False):
             loc = target_symlink if os.path.exists(target_symlink) else existing_bin
             print(f"[{tag_label}:{name}] '{cmd_name}'{ver_str} is already installed ({loc}). Skipping.")
             # Ensure desktop entry exists if requested
-            if config.get("desktop_entry", False) and os.path.exists(target_symlink):
-                desktop_file = desktop_file_path(cmd_name, config)
-                if desktop_entry_stale(desktop_file, desktop_entry_fields(name, config, target_symlink)):
+            desktop = config.get("desktop")
+            if isinstance(desktop, dict) and os.path.exists(target_symlink):
+                desktop_file = desktop_file_path(cmd_name, desktop)
+                if desktop_entry_stale(desktop_file, desktop_entry_fields(name, desktop, target_symlink)):
                     real_bin = os.path.realpath(target_symlink)
                     if not os.path.islink(target_symlink):
                         # Wrapper script (exec_args): find the AppImage it launches
@@ -626,8 +628,9 @@ def install_release_tool(name, config, force=False, update=False):
 
         headers = {"User-Agent": "dotfiles-tool-installer"}
         source = config.get("source", "github")
+        source_kind = source.split(":", 1)[0]
         resolvers = {"github": resolve_github_release, "jetbrains": resolve_jetbrains_release}
-        resolver = resolvers.get(source)
+        resolver = resolvers.get(source_kind)
         if not resolver:
             print(f"[{tag_label}:{name}] Error: unknown release source '{source}'.", file=sys.stderr)
             return False
@@ -666,7 +669,7 @@ def install_release_tool(name, config, force=False, update=False):
         is_tarball = target_file.endswith((".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar"))
         stale_dirs = []
         # Handle archive extraction (tar / zip)
-        if config.get("extract") == "full":
+        if extract_spec == "full":
             # Apps that ship as a whole directory tree (binary + bundled libs)
             if not is_tarball:
                 print(f"[{tag_label}:{name}] Error: extract = \"full\" needs a tar archive, got {asset_filename}", file=sys.stderr)
@@ -681,7 +684,7 @@ def install_release_tool(name, config, force=False, update=False):
                 return False
             finally:
                 os.remove(target_file)
-            executable_file = os.path.join(install_dir, config.get("binary_path", bin_name))
+            executable_file = os.path.join(install_dir, config.get("binary_path", cmd_name))
             if not os.path.isfile(executable_file):
                 print(f"[{tag_label}:{name}] Error: '{executable_file}' not found after extraction", file=sys.stderr)
                 return False
@@ -693,12 +696,13 @@ def install_release_tool(name, config, force=False, update=False):
                     if d != latest_tag and os.path.isdir(os.path.join(app_dir, d))
                 ]
         elif is_tarball:
-            extracted_bin = os.path.join(app_dir, bin_name)
+            target_member = extract_spec or cmd_name
+            extracted_bin = os.path.join(app_dir, os.path.basename(target_member))
             try:
                 with tarfile.open(target_file, "r:*") as tar:
                     found_member = None
                     for member in tar.getmembers():
-                        if os.path.basename(member.name) == bin_name and member.isfile():
+                        if archive_member_matches(member.name, target_member) and member.isfile():
                             found_member = member
                             break
                     if found_member:
@@ -706,17 +710,18 @@ def install_release_tool(name, config, force=False, update=False):
                             shutil.copyfileobj(src, dst)
                         executable_file = extracted_bin
                     else:
-                        print(f"[{tag_label}:{name}] Warning: binary '{bin_name}' not found inside archive", file=sys.stderr)
+                        print(f"[{tag_label}:{name}] Warning: binary '{target_member}' not found inside archive", file=sys.stderr)
             except Exception as e:
                 print(f"[{tag_label}:{name}] Error extracting tar archive: {e}", file=sys.stderr)
                 return False
         elif target_file.endswith(".zip"):
-            extracted_bin = os.path.join(app_dir, bin_name)
+            target_member = extract_spec or cmd_name
+            extracted_bin = os.path.join(app_dir, os.path.basename(target_member))
             try:
                 with zipfile.ZipFile(target_file, "r") as z:
                     found_info = None
                     for zinfo in z.infolist():
-                        if os.path.basename(zinfo.filename) == bin_name and not zinfo.is_dir():
+                        if archive_member_matches(zinfo.filename, target_member) and not zinfo.is_dir():
                             found_info = zinfo
                             break
                     if found_info:
@@ -724,7 +729,7 @@ def install_release_tool(name, config, force=False, update=False):
                             shutil.copyfileobj(src, dst)
                         executable_file = extracted_bin
                     else:
-                        print(f"[{tag_label}:{name}] Warning: binary '{bin_name}' not found inside zip archive", file=sys.stderr)
+                        print(f"[{tag_label}:{name}] Warning: binary '{target_member}' not found inside zip archive", file=sys.stderr)
             except Exception as e:
                 print(f"[{tag_label}:{name}] Error extracting zip archive: {e}", file=sys.stderr)
                 return False
@@ -745,7 +750,7 @@ def install_release_tool(name, config, force=False, update=False):
             print(f"[{tag_label}:{name}] Note: {config['post_install_note']}")
 
         # Set up desktop entry if requested
-        if config.get("desktop_entry", False):
+        if isinstance(config.get("desktop"), dict):
             setup_desktop_entry(name, config, target_file, target_symlink)
 
         return True
@@ -765,11 +770,10 @@ install_appimage_tool = install_release_tool
 def tool_matches_group(cfg, target_group):
     if not target_group:
         return True
-    tool_group = cfg.get("group")
     tool_groups = cfg.get("groups", [])
     if isinstance(tool_groups, str):
         tool_groups = [tool_groups]
-    return tool_group == target_group or target_group in tool_groups
+    return target_group in tool_groups
 
 
 def main():

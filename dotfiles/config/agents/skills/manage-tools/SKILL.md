@@ -39,20 +39,20 @@ call the installer per group:
   `~/.local/share/<app>/<version>/` and `binary_path` is linked. On macOS, an
   existing binary or `.app` bundle short-circuits, otherwise Homebrew is used when
   configured.
-- **Desktop entries** → `~/.local/share/applications/<app_id or command>.desktop`,
-  icon at `~/.local/share/icons/hicolor/128x128/apps/<icon_name>.png`.
+- **Desktop entries** → `~/.local/share/applications/<desktop.app_id or command>.desktop`,
+  icon at `~/.local/share/icons/hicolor/128x128/apps/<desktop.icon>.png`.
 
 ## Manifest shape
 
 ```toml
 [tools.ripgrep]
 manager = "cargo"
-group = "user"
+groups = "user"
 command = "rg"          # when the binary differs from the table key
 
 [tools.glow]
 manager = "github-release"
-group = "user"
+groups = "user"
 command = "glow"
 repo = "charmbracelet/glow"
 asset = "glow_.*_Linux_{arch}\\.tar\\.gz$"
@@ -66,8 +66,8 @@ Fields by manager:
 | `uv` | PyPI name = table key; `command` if different; `fork` (git URL) and `local_paths` for editable checkouts |
 | `cargo` | `command` for the binary; optional `version` (pinned); skips when the binary already exists |
 | `github-release` | `repo`, `asset` regex with `{arch}`, `arch_map`, `brew`, `brew_cask`, `app_bundle`, `skip_wsl`, `desktop_*`, `command` |
-| `github-release` (download) | `source = "jetbrains"` + `product_code` (JetBrains releases API instead of GitHub); `extract = "full"` + `binary_path` (app shipped as a directory tree); `binary` (file to pull from a single-binary archive) |
-| `github-release` (launch/desktop) | `exec_args` (wrapper adds flags), `desktop_entry`, `desktop_name`, `desktop_comment`, `desktop_categories`, `desktop_terminal`, `icon_name`, `app_id`, `desktop_mime_types` |
+| `github-release` (download) | `source = "jetbrains:<CODE>"` (JetBrains releases API instead of GitHub, e.g. `jetbrains:TBA`); `extract = "full"` + `binary_path` (app shipped as a directory tree) or `extract = "<file-or-path>"` (single file to pull from an archive, defaults to `command`) |
+| `github-release` (launch/desktop) | `exec_args` (wrapper adds flags); `desktop = { name, comment, categories, terminal, icon, app_id, mime_types }` — presence of the inline table enables the desktop entry |
 | `github-release` (lifecycle) | `installed_paths` (globs; tool self-updates, installer skips it once any match exists and never deletes its older copies), `post_install_note` |
 
 `arch_map` exists because projects disagree on names (`rclone` uses `amd64`, not
@@ -76,7 +76,7 @@ suffix). `skip_wsl = true` prevents installing GUI apps inside WSL.
 
 ## GUI apps (desktop entries)
 
-- **Set `app_id`** to the window's Wayland app_id / X11 WM_CLASS. Read it from the
+- **Set `desktop.app_id`** to the window's Wayland app_id / X11 WM_CLASS. Read it from the
   `StartupWMClass` of the desktop file bundled in the app
   (`<AppImage> --appimage-extract '*.desktop'` in a scratch dir). The entry is then
   named `<app_id>.desktop` with a matching `StartupWMClass`. Without it, the
@@ -85,7 +85,7 @@ suffix). `skip_wsl = true` prevents installing GUI apps inside WSL.
 - **Electron AppImages** need `exec_args = ["--no-sandbox"]` where
   `kernel.apparmor_restrict_unprivileged_userns = 1` (Ubuntu 24.04+); otherwise
   they abort with a SUID sandbox error.
-- **`desktop_mime_types`** fills `MimeType`. Any `x-scheme-handler/*` (e.g.
+- **`desktop.mime_types`** fills `MimeType`. Any `x-scheme-handler/*` (e.g.
   `obsidian://`) is made the default via `xdg-mime` and switches `Exec` to `%U`;
   file types are only offered under "Open with", never claimed as default.
 - Entries are regenerated on any run where they differ from the manifest or
@@ -93,7 +93,7 @@ suffix). `skip_wsl = true` prevents installing GUI apps inside WSL.
 - Apps that self-update (JetBrains Toolbox) are bootstrap-only: set
   `installed_paths` to the unpacked binary's glob. Toolbox runs from wherever it
   was unpacked and writes its own desktop entry and autostart on first launch,
-  so no `desktop_entry` for it; the user must launch it once.
+  so no `desktop` table for it; the user must launch it once.
 
 ## Choosing a manager
 
@@ -112,7 +112,7 @@ suffix). `skip_wsl = true` prevents installing GUI apps inside WSL.
 # 1. Check whether it is already there
 command -v <command> || true
 
-# 2. Add [tools.<name>] to dotfiles/config/tools.toml with a manager + group
+# 2. Add [tools.<name>] to dotfiles/config/tools.toml with a manager + groups
 
 # 3. Deploy the manifest and install just that tool
 dotdrop install -f f_tools.toml
@@ -135,15 +135,15 @@ reinstall with `--force`.
 
 | Symptom | Cause / fix |
 | --- | --- |
-| `No tools found matching group='x'` | group typo, or no tool has that `group`/`groups` |
+| `No tools found matching group='x'` | group typo, or no tool has that `groups` entry |
 | Release tool: "no release asset matched" | `asset` regex or `{arch}`/`arch_map` is wrong; check the release's asset names |
 | Installed but `command not found` | `~/.local/bin` or `~/.cargo/bin` not on PATH in this shell |
 | Tool repeatedly reinstalls/skips | cargo skips existing binaries; use `--force` to rebuild |
 | macOS ignored the asset | existing Homebrew binary/`.app` is used first; set `brew`/`brew_cask` or remove it intentionally |
 | GitHub API check failed | installer keeps an existing install and warns; retry later or `--force` |
 | GUI tool installed in WSL | set `skip_wsl = true` |
-| Window has no taskbar icon / pin disappears | `app_id` missing or wrong; set it from the bundled `StartupWMClass`. Already-open windows keep their old grouping until a new window opens |
-| Desktop entry has a generic icon | icon not extractable; the installer follows symlinked AppImage icons, so check `icon_name` and the AppImage's `usr/share/icons` |
+| Window has no taskbar icon / pin disappears | `desktop.app_id` missing or wrong; set it from the bundled `StartupWMClass`. Already-open windows keep their old grouping until a new window opens |
+| Desktop entry has a generic icon | icon not extractable; the installer follows symlinked AppImage icons, so check `desktop.icon` and the AppImage's `usr/share/icons` |
 | Electron app exits with a sandbox error | add `exec_args = ["--no-sandbox"]` |
 | JetBrains Toolbox not in app search | it has not been launched yet; run `jetbrains-toolbox` once |
 
