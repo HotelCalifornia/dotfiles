@@ -3,9 +3,9 @@ export BASH_SILENCE_DEPRECATION_WARNING=1
 export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
 export PATH="$HOME/.cargo/bin:$PATH"
 
-alias ls="eza --icons"
+alias ls="eza --icons always"
 
-alias ll="ls -laGF always"
+alias ll="ls -laGF"
 
 if [[ $- == *i* ]]; then
     bind "TAB: menu-complete"
