@@ -1,5 +1,8 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "~/.config/agents/rules/*.md"
+  ],
   "lsp": true,
   "providers": {
     "google": {
@@ -29,11 +32,11 @@
             "output": 8192
           }
         },
-        "hf.co/unsloth/Qwen3.8-27B-GGUF:Q4_K_M": {
+        "qwen3.8:27b": {
           "limit": {
             "context": 32768,
             "input": 32768,
-            "output": 8192
+            "output": 24576
           }
         },
         "gemma4:31b": {
