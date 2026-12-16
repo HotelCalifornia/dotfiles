@@ -112,6 +112,9 @@ dotfiles:
   d_skill_rclone_mounts:
     src: config/agents/skills/rclone-mounts
     dst: ~/.config/agents/skills/rclone-mounts
+  d_skill_clipboard_screenshot:
+    src: config/agents/skills/clipboard-screenshot
+    dst: ~/.config/agents/skills/clipboard-screenshot
   f_link_agent_skills:
     src: scripts/link-agent-skills.sh
     dst: ~/.local/bin/link-agent-skills.sh
@@ -220,6 +223,7 @@ profiles:
       - d_skill_manage_tools
       - d_skill_provision_host
       - d_skill_author_agent_skill
+      - d_skill_clipboard_screenshot
       - f_link_agent_skills
       - f_opencode.json
     actions:
