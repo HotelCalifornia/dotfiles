@@ -6,39 +6,62 @@ mkdir -p "$(dirname "$out")"
 
 case "$(uname -s)" in
   Darwin)
-    if osascript - "$out" <<'APPLESCRIPT' 2>/dev/null; then
-on run argv
-  set outPath to item 1 of argv
-  set imgData to the clipboard as «class PNGf»
-  set f to open for access POSIX file outPath with write permission
-  set eof f to 0
-  write imgData to f
-  close access f
-end run
-APPLESCRIPT
-      echo "$out"
-      exit 0
+    if command -v pngpaste >/dev/null 2>&1; then
+      if pngpaste "$out" 2>/dev/null; then
+        echo "$out"
+        exit 0
+      fi
+      echo "error: clipboard does not contain image data" >&2
+      exit 1
     fi
 
-    # Fallback: some macOS apps copy TIFF instead of PNG
-    tiff_tmp="${out%.png}.tiff"
-    if osascript - "$tiff_tmp" <<'APPLESCRIPT' 2>/dev/null; then
-on run argv
-  set outPath to item 1 of argv
-  set imgData to the clipboard as «class TIFF»
-  set f to open for access POSIX file outPath with write permission
-  set eof f to 0
-  write imgData to f
-  close access f
-end run
-APPLESCRIPT
-      sips -s format png "$tiff_tmp" --out "$out" >/dev/null
-      rm -f "$tiff_tmp"
-      echo "$out"
-      exit 0
+    if command -v swift >/dev/null 2>&1; then
+      exec swift - "$out" <<'SWIFT'
+import AppKit
+import Foundation
+
+guard CommandLine.arguments.count > 1 else {
+    fputs("error: missing output path\n", stderr)
+    exit(2)
+}
+
+let outURL = URL(fileURLWithPath: CommandLine.arguments[1])
+let pb = NSPasteboard.general
+
+func writePNG(_ data: Data) -> Never {
+    do {
+        try data.write(to: outURL, options: .atomic)
+        print(outURL.path)
+        exit(0)
+    } catch {
+        fputs("error: failed to write \(outURL.path): \(error.localizedDescription)\n", stderr)
+        exit(1)
+    }
+}
+
+if let png = pb.data(forType: .png) {
+    writePNG(png)
+}
+
+if let tiff = pb.data(forType: .tiff),
+   let rep = NSBitmapImageRep(data: tiff),
+   let png = rep.representation(using: .png, properties: [:]) {
+    writePNG(png)
+}
+
+if let img = NSImage(pasteboard: pb),
+   let tiff = img.tiffRepresentation,
+   let rep = NSBitmapImageRep(data: tiff),
+   let png = rep.representation(using: .png, properties: [:]) {
+    writePNG(png)
+}
+
+fputs("error: clipboard does not contain image data\n", stderr)
+exit(1)
+SWIFT
     fi
 
-    echo "error: clipboard does not contain PNG or TIFF image data" >&2
+    echo "error: neither pngpaste nor swift is available on macOS (avoid osascript, which can hang in background service shells)" >&2
     exit 1
     ;;
 

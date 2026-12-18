@@ -32,19 +32,30 @@ file with your `read` tool.
 
 ### macOS
 
-Uses built-in `osascript` (no extra packages needed):
+Uses `pngpaste` if installed, otherwise `swift` with `AppKit`'s `NSPasteboard`
+(avoids `osascript`, which can hang in `?E` exit state under background-service
+shells):
 
 ```bash
-osascript - "${TMPDIR:-/tmp}/clipboard-screenshot.png" <<'APPLESCRIPT'
-on run argv
-  set outPath to item 1 of argv
-  set imgData to the clipboard as «class PNGf»
-  set f to open for access POSIX file outPath with write permission
-  set eof f to 0
-  write imgData to f
-  close access f
-end run
-APPLESCRIPT
+swift - "${TMPDIR:-/tmp}/clipboard-screenshot.png" <<'SWIFT'
+import AppKit
+import Foundation
+let outURL = URL(fileURLWithPath: CommandLine.arguments[1])
+let pb = NSPasteboard.general
+if let png = pb.data(forType: .png) {
+    try png.write(to: outURL, options: .atomic)
+    print(outURL.path)
+} else if let img = NSImage(pasteboard: pb),
+          let tiff = img.tiffRepresentation,
+          let rep = NSBitmapImageRep(data: tiff),
+          let png = rep.representation(using: .png, properties: [:]) {
+    try png.write(to: outURL, options: .atomic)
+    print(outURL.path)
+} else {
+    fputs("error: clipboard does not contain image data\n", stderr)
+    exit(1)
+}
+SWIFT
 ```
 
 ### Linux
@@ -62,7 +73,7 @@ APPLESCRIPT
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `Can’t make «class PNGf»` / `does not contain PNG` | Clipboard holds text, a file reference, or TIFF data | On macOS, the helper script automatically retries `«class TIFF»` and converts via `sips`; otherwise ask the user to copy the image itself (e.g. `Cmd+Ctrl+Shift+4` on macOS) |
+| `clipboard does not contain image data` / `does not contain image/png` | Clipboard holds text or a file reference rather than image bytes | On macOS, the helper script reads PNG, TIFF, and any `NSImage`-readable pasteboard type via `AppKit`; ask the user to copy the image itself (e.g. `Cmd+Ctrl+Shift+4` on macOS) |
 | `no GUI clipboard tool available` (Linux) | Missing `wl-paste`/`xclip`, or running in a headless/SSH session without `DISPLAY`/`WAYLAND_DISPLAY` | Install `wl-clipboard` or `xclip`, or have the user save the screenshot to a file path |
 | `read` shows an old screenshot | Reused path after a failed overwrite | Check exit status of the save step before calling `read` |
 
