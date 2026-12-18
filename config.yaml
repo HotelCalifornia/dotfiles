@@ -147,6 +147,7 @@ actions:
   install_apps: ~/.local/bin/install-tools.py --group apps
   install_git_tools: ~/.local/bin/install-tools.py --group git
   install_kicad: ~/.local/bin/install-tools.py --group kicad
+  install_cloud: ~/.local/bin/install-tools.py --group cloud
   setup_rclone_mount: mkdir -p ~/GoogleDrive ~/SharedDrives ~/.cache/rclone && systemctl --user daemon-reload
   link_agents_skills: ~/.local/bin/link-agent-skills.sh opencode
   link_gemini_skills: ~/.local/bin/link-agent-skills.sh gemini
@@ -276,6 +277,13 @@ profiles:
     actions:
       - install_kicad
 
+  cloud:
+    dotfiles:
+      - f_tools.toml
+      - f_install_tools
+    actions:
+      - install_cloud
+
   bose:
     include: [bash, neovim]
     dotfiles:
@@ -291,7 +299,7 @@ profiles:
       - f_vcpkg.sh
 
   hotel-laptop-2.local:
-    include: [wezterm, neovim, user, gemini, git, nix]
+    include: [wezterm, neovim, user, gemini, git, nix, cloud]
     dotfiles:
       - f_most.sh
       - f_1-mac.sh

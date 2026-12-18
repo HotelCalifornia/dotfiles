@@ -188,3 +188,25 @@ repo = "rclone/rclone"
 asset = "rclone-v[0-9.]+-linux-{arch}\\.zip$"
 arch_map = { x86_64 = "amd64", arm64 = "arm64" }
 brew = "rclone"
+
+# --- Personal Cloud / Tailnet (cloud mixin — personal machines only) ---
+[tools.tailscale]
+manager = "github-release"
+groups = "cloud"
+command = "tailscale"
+brew_cask = "tailscale-app"
+app_bundle = "/Applications/Tailscale.app"
+skip_wsl = true
+nix = "tailscale"
+
+[tools.nextcloud]
+manager = "github-release"
+groups = "cloud"
+command = "nextcloud"
+repo = "nextcloud-releases/desktop"
+asset = "^Nextcloud-[0-9.]+-{arch}\\.AppImage$"
+brew_cask = "nextcloud"
+app_bundle = "/Applications/Nextcloud.app"
+skip_wsl = true
+nix = "nextcloud-client"
+desktop = { name = "Nextcloud", comment = "Nextcloud desktop sync client", categories = "Utility;Network;", icon = "nextcloud", app_id = "com.nextcloud.desktopclient.nextcloud" }
